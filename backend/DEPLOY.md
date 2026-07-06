@@ -37,9 +37,9 @@ Do this once. Total time: about 10 minutes.
     - `Links`: header row + 3 dummy rows (`DUMMY-TNG-1/2/3`, status `unused`)
   - Created a Drive folder named **"Wattz Review Screenshots"**
   - Stored both IDs in Script Properties, so re-running `setup()` later is
-    safe — it reuses the same sheet and folder instead of making new ones
+    safe: it reuses the same sheet and folder instead of making new ones
 
-**Bookmark the Spreadsheet URL from the log now** — that's where the real
+**Bookmark the Spreadsheet URL from the log now**: that's where the real
 reviews, phone numbers, and reward links will land.
 
 ---
@@ -54,7 +54,7 @@ reviews, phone numbers, and reward links will land.
   - **Who has access:** **Anyone**
 - Click **Deploy**
 - Authorize again if asked (same click-path as Step 2)
-- **Copy the Web app URL** — it ends in `/exec`. This is the value that
+- **Copy the Web app URL** (it ends in `/exec`). This is the value that
   goes into `API_URL` at the top of `index.html`'s page script.
 
 **Re-deploying after an edit:** if you ever change `Code.gs`, you must
@@ -71,7 +71,7 @@ Saving the script alone does NOT update the live `/exec` URL.
 - Paste your real links starting at **row 2**, one link per row, **column A only**
 - For every row you add, set **column B (status)** to exactly `unused`
   (lowercase, no quotes)
-- Leave **column C (allocated_to_phone)** and **column D (allocated_at)** empty —
+- Leave **column C (allocated_to_phone)** and **column D (allocated_at)** empty,
   the script fills those in automatically when a link is claimed
 - Row layout should look like:
 
@@ -81,7 +81,7 @@ Saving the script alone does NOT update the live `/exec` URL.
   | https://... (real link 2) | unused | | |
   | ... | | | |
 
-- You do **not** need to redeploy after editing the sheet — the script
+- You do **not** need to redeploy after editing the sheet: the script
   reads it live on every request.
 
 ---
@@ -93,7 +93,7 @@ screenshot, claim a reward) and you're happy it works, wipe the test rows
 before sending the real link to customers:
 
 - **Responses tab:** select all data rows (everything below the header row)
-  and delete them. Keep the header row (row 1) — do not delete or reorder it.
+  and delete them. Keep the header row (row 1), do not delete or reorder it.
 - **Links tab:** check that every row you plan to hand out is `status = unused`
   and `allocated_to_phone` / `allocated_at` are empty. If any test claims
   used up real links, either add fresh replacement links or reset a test

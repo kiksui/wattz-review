@@ -1,12 +1,12 @@
 /**
- * Wattz Review & Reward Funnel — production backend (Google Apps Script Web App).
+ * Wattz Review & Reward Funnel: production backend (Google Apps Script Web App).
  *
  * Implements the frozen API contract identically to the local mock
  * (site/mock/server.ts) that the frontend (index.html) was built and tested
  * against. Every branch below mirrors a branch in server.ts; see
  * site/backend/DEPLOY.md for the one-time setup + paste-in-real-links steps.
  *
- * Storage: one Google Sheet ("Wattz Review Rewards") with two tabs —
+ * Storage: one Google Sheet ("Wattz Review Rewards") with two tabs:
  *   Responses: timestamp, token, name, phone, car, rating, nps, feedback,
  *              testimonial_ok, pdpa, step, screenshot_url, tng_link
  *   Links:     tng_link, status ("unused"/"used"), allocated_to_phone, allocated_at
@@ -41,6 +41,7 @@ function doGet(e) {
     }
     return jsonOutput_({ ok: false, error: 'unknown_action' });
   } catch (err) {
+    Logger.log(err && err.stack ? err.stack : err);
     return jsonOutput_({ ok: false, error: 'server_error' });
   }
 }
@@ -67,6 +68,7 @@ function doPost(e) {
     }
     return jsonOutput_({ ok: false, error: 'unknown_action' });
   } catch (err) {
+    Logger.log(err && err.stack ? err.stack : err);
     return jsonOutput_({ ok: false, error: 'server_error' });
   }
 }
@@ -328,7 +330,9 @@ function findResponseRow_(sheet, token) {
   var numRows = lastRow - 1;
   var tokens = sheet.getRange(2, COL.token + 1, numRows, 1).getValues();
   for (var i = 0; i < tokens.length; i++) {
-    if (tokens[i][0] === token) {
+    // String() both sides: Sheets can coerce cell values on write, so a
+    // strict === against getValues() output would silently never match.
+    if (String(tokens[i][0]) === String(token)) {
       var rowIndex = i + 2;
       var values = sheet.getRange(rowIndex, 1, 1, RESPONSES_HEADER.length).getValues()[0];
       return { rowIndex: rowIndex, values: values };
@@ -349,7 +353,10 @@ function findClaimedLinkForPhone_(sheet, phone) {
   var phones = sheet.getRange(2, COL.phone + 1, numRows, 1).getValues();
   var links = sheet.getRange(2, COL.tng_link + 1, numRows, 1).getValues();
   for (var i = 0; i < phones.length; i++) {
-    if (phones[i][0] === phone && links[i][0]) {
+    // String() both sides: Sheets auto-coerces all-digit phone strings to
+    // Numbers on write, so a strict === against the String phone from the
+    // request would never match without the cast.
+    if (String(phones[i][0]) === String(phone) && links[i][0]) {
       return links[i][0];
     }
   }
@@ -372,7 +379,7 @@ function findFirstUnusedLink_(linksSheet) {
   var numRows = lastRow - 1;
   var data = linksSheet.getRange(2, 1, numRows, 2).getValues(); // tng_link, status
   for (var i = 0; i < data.length; i++) {
-    if (data[i][1] === 'unused') {
+    if (String(data[i][1]) === 'unused') {
       return { rowIndex: i + 2, tng_link: data[i][0] };
     }
   }
@@ -381,7 +388,7 @@ function findFirstUnusedLink_(linksSheet) {
 
 function markLinkUsed_(linksSheet, rowIndex, phone) {
   linksSheet.getRange(rowIndex, 2).setValue('used');
-  linksSheet.getRange(rowIndex, 3).setValue(phone);
+  linksSheet.getRange(rowIndex, 3).setValue(String(phone));
   linksSheet.getRange(rowIndex, 4).setValue(new Date().toISOString());
 }
 
@@ -392,13 +399,13 @@ function poolLeft_(linksSheet) {
   var statuses = linksSheet.getRange(2, 2, numRows, 1).getValues();
   var count = 0;
   for (var i = 0; i < statuses.length; i++) {
-    if (statuses[i][0] === 'unused') count++;
+    if (String(statuses[i][0]) === 'unused') count++;
   }
   return count;
 }
 
 // ---------------------------------------------------------------------------
-// setup() — run once from the Apps Script editor before deploying.
+// setup(): run once from the Apps Script editor before deploying.
 // Idempotent: reuses the spreadsheet/folder already recorded in Script
 // Properties (by ID) instead of creating duplicates on re-run.
 // ---------------------------------------------------------------------------
@@ -439,7 +446,7 @@ function openOrCreateSpreadsheet_(props) {
     try {
       return SpreadsheetApp.openById(sheetId);
     } catch (err) {
-      // Stored ID is stale (e.g. sheet deleted) — fall through and create a new one.
+      // Stored ID is stale (e.g. sheet deleted), fall through and create a new one.
     }
   }
   return SpreadsheetApp.create('Wattz Review Rewards');
@@ -451,7 +458,7 @@ function openOrCreateFolder_(props) {
     try {
       return DriveApp.getFolderById(folderId);
     } catch (err) {
-      // Stored ID is stale — fall through and find-or-create by name.
+      // Stored ID is stale, fall through and find-or-create by name.
     }
   }
   var name = 'Wattz Review Screenshots';
@@ -464,11 +471,19 @@ function openOrCreateFolder_(props) {
 
 function ensureResponsesHeader_(sheet) {
   sheet.getRange(1, 1, 1, RESPONSES_HEADER.length).setValues([RESPONSES_HEADER]);
+  // Plain-text format on token + phone columns so appended values resist
+  // Sheets' numeric auto-coercion at the source (String() casts on read are
+  // the second line of defense).
+  sheet.getRange(1, COL.token + 1, sheet.getMaxRows(), 1).setNumberFormat('@');
+  sheet.getRange(1, COL.phone + 1, sheet.getMaxRows(), 1).setNumberFormat('@');
 }
 
 function ensureLinksSheet_(sheet) {
   sheet.getRange(1, 1, 1, LINKS_HEADER.length).setValues([LINKS_HEADER]);
-  // Only seed dummy rows on a fresh sheet — never overwrite real pasted links.
+  // Plain-text format on the tng_link column so pasting the 50 real links
+  // never mangles them into numbers or dates.
+  sheet.getRange(1, 1, sheet.getMaxRows(), 1).setNumberFormat('@');
+  // Only seed dummy rows on a fresh sheet, never overwrite real pasted links.
   if (sheet.getLastRow() < 2) {
     var dummyRows = [
       ['DUMMY-TNG-1', 'unused', '', ''],
