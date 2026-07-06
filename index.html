@@ -271,22 +271,29 @@
 
   .checkbox-row {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 12px;
-    margin-bottom: 18px;
+    min-height: 44px;
+    margin-bottom: 14px;
   }
   .checkbox-row input[type="checkbox"] {
     flex: none;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     margin: 0;
     accent-color: var(--primary);
+    cursor: pointer;
   }
   .checkbox-row label {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    flex: 1;
     margin: 0;
     font-weight: 500;
     font-size: 14px;
     color: var(--text);
+    cursor: pointer;
   }
 
   .form-error {
@@ -371,7 +378,7 @@
   }
   .copy-btn {
     flex: none;
-    min-height: 40px;
+    min-height: 44px;
     padding: 8px 16px;
     background: var(--navy);
     color: #fff;
@@ -499,9 +506,9 @@
       '<img class="logo-mark" src="assets/wattz-logo.png" alt="Wattz">' +
       "<h1>Share your Wattz experience, get RM5 in your TNG eWallet.</h1>" +
       '<ul class="steps-list">' +
-      '<li><span class="step-num">1</span><span>Leave a quick Google review.</span></li>' +
-      '<li><span class="step-num">2</span><span>Take a screenshot and upload it here.</span></li>' +
-      '<li><span class="step-num">3</span><span>Get RM5 sent straight to your TNG eWallet.</span></li>' +
+      '<li><span class="step-num">1</span><span>Tell us about your ride (90 seconds).</span></li>' +
+      '<li><span class="step-num">2</span><span>Leave a Google review and upload a screenshot.</span></li>' +
+      '<li><span class="step-num">3</span><span>Get RM5 sent to your TNG eWallet.</span></li>' +
       "</ul>" +
       '<div id="counterSlot"></div>' +
       '<div id="startSlot"></div>';
