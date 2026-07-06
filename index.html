@@ -1,0 +1,929 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wattz review reward</title>
+<link rel="icon" href="assets/wattz-logo.png">
+<style>
+  @font-face {
+    font-family: "Switzer";
+    src: url("assets/fonts/switzer-bold.woff2") format("woff2");
+    font-weight: 700;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "Switzer";
+    src: url("assets/fonts/switzer-semibold.woff2") format("woff2");
+    font-weight: 600;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: "Switzer";
+    src: url("assets/fonts/switzer-medium.woff2") format("woff2");
+    font-weight: 500;
+    font-display: swap;
+  }
+
+  :root {
+    --primary: #7D7EFC;
+    --navy: #1E3A5F;
+    --text: #121212;
+    --bg: #ffffff;
+    --bg-alt: #F8F9FB;
+    --lavender: #EDEDFE;
+    --green: #8BEF33;
+    --radius-btn: 8px;
+    --radius-pill: 999px;
+    --radius-card: 16px;
+    --font: Switzer, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font);
+    font-weight: 500;
+    color: var(--text);
+    background: var(--bg-alt);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 480px;
+    margin: 0 auto;
+    min-height: 100vh;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+  }
+
+  main.card {
+    flex: 1;
+    padding: 28px 20px 40px;
+  }
+
+  .dots {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    padding: 20px 20px 0;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--lavender);
+  }
+  .dot.done, .dot.active {
+    background: var(--primary);
+  }
+
+  h1 {
+    font-family: var(--font);
+    font-weight: 700;
+    font-size: 32px;
+    line-height: 1.15;
+    margin: 0 0 16px;
+    color: var(--text);
+  }
+  h2 {
+    font-family: var(--font);
+    font-weight: 600;
+    font-size: 19px;
+    line-height: 1.3;
+    margin: 0 0 10px;
+    color: var(--text);
+  }
+  p {
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--text);
+    margin: 0 0 16px;
+  }
+  .muted { color: #5b5b5b; }
+
+  .logo-mark { display: block; height: 40px; width: auto; margin-bottom: 28px; }
+
+  .steps-list {
+    list-style: none;
+    margin: 0 0 24px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .steps-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    font-size: 16px;
+  }
+  .step-num {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--lavender);
+    color: var(--navy);
+    font-weight: 600;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .counter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--lavender);
+    color: var(--navy);
+    font-weight: 600;
+    font-size: 14px;
+    padding: 10px 16px;
+    border-radius: var(--radius-pill);
+    margin-bottom: 24px;
+  }
+
+  .btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 20px;
+    font-family: var(--font);
+    font-weight: 600;
+    font-size: 16px;
+    border: none;
+    cursor: pointer;
+    text-decoration: none;
+    box-sizing: border-box;
+  }
+  .btn-primary {
+    background: var(--primary);
+    color: #fff;
+    border-radius: var(--radius-btn);
+  }
+  .btn-primary:disabled {
+    background: #C9C9F5;
+    cursor: not-allowed;
+  }
+  .btn-secondary {
+    background: transparent;
+    color: var(--navy);
+    border: 1.5px solid var(--navy);
+    border-radius: var(--radius-pill);
+  }
+  .btn + .btn { margin-top: 12px; }
+
+  label {
+    display: block;
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 8px;
+    color: var(--navy);
+  }
+  .field { margin-bottom: 22px; }
+  .hint {
+    font-size: 13px;
+    color: #5b5b5b;
+    margin-top: 6px;
+  }
+  .error-text {
+    font-size: 13px;
+    color: #C4342B;
+    margin-top: 6px;
+    display: none;
+  }
+  .field.invalid .error-text { display: block; }
+  .field.invalid input {
+    border-color: #C4342B;
+  }
+
+  input[type="text"],
+  input[type="tel"],
+  textarea {
+    width: 100%;
+    font-family: var(--font);
+    font-weight: 500;
+    font-size: 16px;
+    color: var(--text);
+    padding: 14px 14px;
+    border: 1.5px solid #DDDDE8;
+    border-radius: var(--radius-btn);
+    background: var(--bg);
+    min-height: 48px;
+  }
+  textarea { min-height: 96px; resize: vertical; }
+  input:focus, textarea:focus { outline: none; border-color: var(--primary); }
+
+  .stars {
+    display: flex;
+    gap: 8px;
+  }
+  .star-btn {
+    flex: 1 1 0;
+    min-height: 48px;
+    border-radius: var(--radius-btn);
+    border: 1.5px solid #DDDDE8;
+    background: var(--bg);
+    font-size: 20px;
+    color: #C9C9C9;
+    cursor: pointer;
+  }
+  .star-btn.filled {
+    color: var(--primary);
+    border-color: var(--primary);
+    background: var(--lavender);
+  }
+
+  .pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pill-btn {
+    flex: 1 1 44px;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: var(--radius-pill);
+    border: 1.5px solid #DDDDE8;
+    background: var(--bg);
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .pill-btn.selected {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+  .pill-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #5b5b5b;
+    margin-top: 8px;
+  }
+
+  .checkbox-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .checkbox-row input[type="checkbox"] {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin: 0;
+    accent-color: var(--primary);
+  }
+  .checkbox-row label {
+    margin: 0;
+    font-weight: 500;
+    font-size: 14px;
+    color: var(--text);
+  }
+
+  .form-error {
+    background: #FDECEA;
+    color: #C4342B;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 12px 14px;
+    border-radius: var(--radius-btn);
+    margin-bottom: 20px;
+    display: none;
+  }
+  .form-error.show { display: block; }
+
+  .upload-zone {
+    border: 1.5px dashed #C9C9F5;
+    border-radius: var(--radius-card);
+    background: var(--lavender);
+    padding: 28px 16px;
+    text-align: center;
+    margin-bottom: 20px;
+  }
+  .upload-zone img {
+    max-width: 100%;
+    max-height: 220px;
+    border-radius: 12px;
+    margin-top: 16px;
+  }
+  .file-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 48px;
+    padding: 12px 24px;
+    background: #fff;
+    border: 1.5px solid var(--primary);
+    color: var(--primary);
+    font-weight: 600;
+    font-size: 15px;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+  }
+  input[type="file"] { display: none; }
+
+  .reward-box {
+    background: var(--lavender);
+    border-radius: var(--radius-card);
+    padding: 24px 20px;
+    text-align: center;
+    margin-bottom: 20px;
+  }
+  .reward-box.granted { background: #EFFFDD; }
+  .check-badge {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--green);
+    color: #10330a;
+    font-size: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 16px;
+  }
+  .link-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    border: 1.5px solid #DDDDE8;
+    border-radius: var(--radius-btn);
+    padding: 12px 14px;
+    margin: 16px 0;
+  }
+  .link-box input {
+    border: none;
+    padding: 0;
+    min-height: auto;
+    font-size: 14px;
+    flex: 1;
+    background: transparent;
+  }
+  .copy-btn {
+    flex: none;
+    min-height: 40px;
+    padding: 8px 16px;
+    background: var(--navy);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-btn);
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .copy-btn.copied { background: var(--green); color: #10330a; }
+
+  .footerband {
+    background: var(--primary);
+    color: #fff;
+    text-align: center;
+    padding: 18px;
+    font-family: var(--font);
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.02em;
+  }
+
+  .spinner {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid rgba(255,255,255,0.5);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    margin-right: 8px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="dots" id="dots" aria-hidden="true"></div>
+    <main class="card" id="app"></main>
+    <footer class="footerband">wattz</footer>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+
+  // set to Apps Script web app URL at go-live
+  var API_URL = "";
+  var API = API_URL || (location.hostname === "localhost" ? "/api" : "");
+  var OFFLINE = API === "";
+
+  var REVIEW_URL = "https://share.google/MQHpTs9VtrXllwRfK";
+  var STORAGE_KEY = "wattzReview";
+  var MAX_IMAGE_DIM = 1600;
+  var JPEG_QUALITY = 0.85;
+
+  var STEP_INDEX = { welcome: 0, form: 1, review: 2, upload: 3, reward: 4 };
+
+  var app = document.getElementById("app");
+  var dotsEl = document.getElementById("dots");
+
+  var state = {
+    token: null,
+    imageBase64: null
+  };
+
+  // ---------- helpers ----------
+
+  function h(strings) { return strings.join(""); }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function setDots(stepKey) {
+    var idx = STEP_INDEX[stepKey] || 0;
+    var html = "";
+    for (var i = 0; i < 5; i++) {
+      var cls = "dot";
+      if (i < idx) cls += " done";
+      if (i === idx) cls += " active";
+      html += '<span class="' + cls + '"></span>';
+    }
+    dotsEl.innerHTML = html;
+  }
+
+  function mount(html, stepKey) {
+    app.innerHTML = html;
+    setDots(stepKey);
+    window.scrollTo(0, 0);
+  }
+
+  function normalizePhone(raw) {
+    if (typeof raw !== "string") return null;
+    var digits = raw.replace(/\D/g, "");
+    if (digits.indexOf("0") === 0) digits = "60" + digits.slice(1);
+    if (!/^601\d{8,9}$/.test(digits)) return null;
+    return digits;
+  }
+
+  function apiGet(action, extraParams) {
+    var qs = "action=" + encodeURIComponent(action);
+    if (extraParams) {
+      for (var k in extraParams) {
+        qs += "&" + encodeURIComponent(k) + "=" + encodeURIComponent(extraParams[k]);
+      }
+    }
+    return fetch(API + "?" + qs, { method: "GET" }).then(function (r) { return r.json(); });
+  }
+
+  function apiPost(payload) {
+    return fetch(API, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain" },
+      body: JSON.stringify(payload)
+    }).then(function (r) { return r.json(); });
+  }
+
+  // ---------- step 0: welcome ----------
+
+  function showWelcome() {
+    var html =
+      '<img class="logo-mark" src="assets/wattz-logo.png" alt="Wattz">' +
+      "<h1>Share your Wattz experience, get RM5 in your TNG eWallet.</h1>" +
+      '<ul class="steps-list">' +
+      '<li><span class="step-num">1</span><span>Leave a quick Google review.</span></li>' +
+      '<li><span class="step-num">2</span><span>Take a screenshot and upload it here.</span></li>' +
+      '<li><span class="step-num">3</span><span>Get RM5 sent straight to your TNG eWallet.</span></li>' +
+      "</ul>" +
+      '<div id="counterSlot"></div>' +
+      '<div id="startSlot"></div>';
+    mount(html, "welcome");
+
+    var startSlot = document.getElementById("startSlot");
+    var counterSlot = document.getElementById("counterSlot");
+
+    if (OFFLINE) {
+      startSlot.innerHTML =
+        '<div class="counter" style="display:none"></div>' +
+        '<p class="muted" style="margin-top:4px">We\'re putting the final touches on this page. Please check back soon!</p>';
+      return;
+    }
+
+    startSlot.innerHTML = '<button class="btn btn-primary" id="startBtn">Start</button>';
+    document.getElementById("startBtn").addEventListener("click", showForm);
+
+    apiGet("poolStatus").then(function (res) {
+      if (res && res.ok && typeof res.left === "number") {
+        counterSlot.innerHTML = '<div class="counter">🎁 ' + res.left + ' of 50 rewards left</div>';
+      }
+    }).catch(function () { /* hide counter on error */ });
+  }
+
+  // ---------- step 1: form ----------
+
+  function showForm() {
+    var html =
+      "<h1>Tell us about your ride.</h1>" +
+      '<div class="form-error" id="formError"></div>' +
+      '<form id="feedbackForm" novalidate>' +
+
+      '<div class="field">' +
+      '<label for="f-name">Your name</label>' +
+      '<input type="text" id="f-name" name="name" placeholder="e.g. Ahmad Faris" required>' +
+      "</div>" +
+
+      '<div class="field" id="phoneField">' +
+      '<label for="f-phone">TNG eWallet phone number</label>' +
+      '<input type="tel" id="f-phone" name="phone" placeholder="012-3456789" required>' +
+      '<div class="hint">We\'ll send your RM5 reward to this number.</div>' +
+      '<div class="error-text">Please enter a valid Malaysian mobile number, e.g. 012-3456789</div>' +
+      "</div>" +
+
+      '<div class="field">' +
+      '<label for="f-car">Which car did you rent?</label>' +
+      '<input type="text" id="f-car" name="car" placeholder="e.g. BYD Atto 3" required>' +
+      "</div>" +
+
+      '<div class="field">' +
+      "<label>How was your overall experience?</label>" +
+      '<div class="stars" id="starRow" role="radiogroup" aria-label="Overall rating">' +
+      [1, 2, 3, 4, 5].map(function (n) {
+        return '<button type="button" class="star-btn" data-value="' + n + '" aria-label="' + n + ' star">★</button>';
+      }).join("") +
+      "</div>" +
+      "</div>" +
+
+      '<div class="field">' +
+      "<label>How likely are you to recommend Wattz to a friend?</label>" +
+      '<div class="pills" id="npsRow" role="radiogroup" aria-label="Likelihood to recommend, 0 to 10">' +
+      (function () {
+        var out = "";
+        for (var i = 0; i <= 10; i++) {
+          out += '<button type="button" class="pill-btn" data-value="' + i + '">' + i + "</button>";
+        }
+        return out;
+      })() +
+      "</div>" +
+      '<div class="pill-labels"><span>Not likely</span><span>Very likely</span></div>' +
+      "</div>" +
+
+      '<div class="field">' +
+      '<label for="f-feedback">Anything else you\'d like to share?</label>' +
+      '<textarea id="f-feedback" name="feedback" placeholder="Tell us more (optional)."></textarea>' +
+      "</div>" +
+
+      '<div class="checkbox-row">' +
+      '<input type="checkbox" id="f-testimonial" name="testimonialOk">' +
+      '<label for="f-testimonial">You can feature my feedback as a testimonial.</label>' +
+      "</div>" +
+
+      '<div class="checkbox-row">' +
+      '<input type="checkbox" id="f-pdpa" name="pdpa">' +
+      '<label for="f-pdpa">I agree to Wattz collecting my data to process this reward, in line with the PDPA.</label>' +
+      "</div>" +
+
+      '<button type="submit" class="btn btn-primary" id="submitBtn" disabled>Submit feedback</button>' +
+      "</form>";
+
+    mount(html, "form");
+
+    var rating = 0;
+    var nps = null;
+
+    var starRow = document.getElementById("starRow");
+    starRow.addEventListener("click", function (e) {
+      var btn = e.target.closest(".star-btn");
+      if (!btn) return;
+      rating = parseInt(btn.getAttribute("data-value"), 10);
+      Array.prototype.forEach.call(starRow.querySelectorAll(".star-btn"), function (b) {
+        b.classList.toggle("filled", parseInt(b.getAttribute("data-value"), 10) <= rating);
+      });
+    });
+
+    var npsRow = document.getElementById("npsRow");
+    npsRow.addEventListener("click", function (e) {
+      var btn = e.target.closest(".pill-btn");
+      if (!btn) return;
+      nps = parseInt(btn.getAttribute("data-value"), 10);
+      Array.prototype.forEach.call(npsRow.querySelectorAll(".pill-btn"), function (b) {
+        b.classList.toggle("selected", b === btn);
+      });
+    });
+
+    var pdpaCheck = document.getElementById("f-pdpa");
+    var submitBtn = document.getElementById("submitBtn");
+    pdpaCheck.addEventListener("change", function () {
+      submitBtn.disabled = !pdpaCheck.checked;
+    });
+
+    var phoneField = document.getElementById("phoneField");
+    var phoneInput = document.getElementById("f-phone");
+    phoneInput.addEventListener("input", function () {
+      phoneField.classList.remove("invalid");
+    });
+
+    var formError = document.getElementById("formError");
+
+    document.getElementById("feedbackForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      formError.classList.remove("show");
+      phoneField.classList.remove("invalid");
+
+      var name = document.getElementById("f-name").value.trim();
+      var phoneRaw = phoneInput.value.trim();
+      var car = document.getElementById("f-car").value.trim();
+      var feedback = document.getElementById("f-feedback").value.trim();
+      var testimonialOk = document.getElementById("f-testimonial").checked;
+      var pdpa = pdpaCheck.checked;
+
+      if (!normalizePhone(phoneRaw)) {
+        phoneField.classList.add("invalid");
+        phoneInput.focus();
+        return;
+      }
+
+      if (!name || !car || !rating || nps === null || !pdpa) {
+        formError.textContent = "Please fill in all required fields.";
+        formError.classList.add("show");
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Submitting...";
+
+      apiPost({
+        action: "submitFeedback",
+        name: name,
+        phone: phoneRaw,
+        car: car,
+        rating: rating,
+        nps: nps,
+        feedback: feedback,
+        testimonialOk: testimonialOk,
+        pdpa: pdpa
+      }).then(function (res) {
+        if (!res || !res.ok) {
+          var msg = "Something went wrong. Please try again.";
+          if (res && res.error === "invalid_phone") {
+            phoneField.classList.add("invalid");
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Submit feedback";
+            return;
+          }
+          formError.textContent = msg;
+          formError.classList.add("show");
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Submit feedback";
+          return;
+        }
+
+        state.token = res.token;
+        localStorage.setItem(STORAGE_KEY, res.token);
+
+        if (res.alreadyClaimed) {
+          showReward({ mode: "known", link: null, alreadyClaimed: true, exhausted: false });
+        } else {
+          showReview();
+        }
+      }).catch(function () {
+        formError.textContent = "Network error. Please check your connection and try again.";
+        formError.classList.add("show");
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Submit feedback";
+      });
+    });
+  }
+
+  // ---------- step 2: review ----------
+
+  function showReview() {
+    var html =
+      "<h1>Leave us a review.</h1>" +
+      '<p>Tap the button below to open Google Reviews in a new tab and share your experience.</p>' +
+      '<a class="btn btn-primary" id="reviewBtn" href="' + REVIEW_URL + '" target="_blank" rel="noopener noreferrer">Leave us a Google review</a>' +
+      '<p style="margin-top:20px">When your review is posted, take a screenshot, then come back here.</p>' +
+      '<button class="btn btn-secondary" id="continueBtn">Continue</button>';
+    mount(html, "review");
+
+    document.getElementById("continueBtn").addEventListener("click", showUpload);
+  }
+
+  // ---------- step 3: upload ----------
+
+  function downscaleImage(file) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      var objectUrl = URL.createObjectURL(file);
+      img.onload = function () {
+        var w = img.naturalWidth;
+        var h = img.naturalHeight;
+        var scale = Math.min(1, MAX_IMAGE_DIM / Math.max(w, h));
+        var outW = Math.round(w * scale);
+        var outH = Math.round(h * scale);
+
+        var canvas = document.createElement("canvas");
+        canvas.width = outW;
+        canvas.height = outH;
+        var ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, outW, outH);
+
+        var dataUrl = canvas.toDataURL("image/jpeg", JPEG_QUALITY);
+        URL.revokeObjectURL(objectUrl);
+        resolve({
+          dataUrl: dataUrl,
+          base64: dataUrl.split(",")[1]
+        });
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error("Could not read image"));
+      };
+      img.src = objectUrl;
+    });
+  }
+
+  function showUpload() {
+    var html =
+      "<h1>Upload your screenshot.</h1>" +
+      '<p>Upload the screenshot of your posted review so we can verify it.</p>' +
+      '<div class="upload-zone" id="uploadZone">' +
+      '<label class="file-btn" for="f-file">Choose screenshot</label>' +
+      '<input type="file" id="f-file" accept="image/*">' +
+      '<div id="previewSlot"></div>' +
+      "</div>" +
+      '<div class="form-error" id="uploadError"></div>' +
+      '<button class="btn btn-primary" id="uploadBtn" disabled>Upload</button>';
+    mount(html, "upload");
+
+    var previewSlot = document.getElementById("previewSlot");
+    var uploadBtn = document.getElementById("uploadBtn");
+    var uploadError = document.getElementById("uploadError");
+
+    document.getElementById("f-file").addEventListener("change", function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      uploadError.classList.remove("show");
+      downscaleImage(file).then(function (result) {
+        state.imageBase64 = result.base64;
+        previewSlot.innerHTML = '<img src="' + result.dataUrl + '" alt="Screenshot preview">';
+        uploadBtn.disabled = false;
+      }).catch(function () {
+        uploadError.textContent = "Could not read that image. Please try another file.";
+        uploadError.classList.add("show");
+      });
+    });
+
+    uploadBtn.addEventListener("click", function () {
+      if (!state.imageBase64) return;
+      uploadBtn.disabled = true;
+      uploadBtn.innerHTML = '<span class="spinner"></span>Uploading...';
+
+      apiPost({
+        action: "uploadScreenshot",
+        token: state.token,
+        imageBase64: state.imageBase64,
+        mime: "image/jpeg"
+      }).then(function (res) {
+        if (!res || !res.ok) {
+          uploadError.textContent = "Upload failed. Please try again.";
+          uploadError.classList.add("show");
+          uploadBtn.disabled = false;
+          uploadBtn.textContent = "Upload";
+          return;
+        }
+        showReward({ mode: "claim" });
+      }).catch(function () {
+        uploadError.textContent = "Network error. Please check your connection and try again.";
+        uploadError.classList.add("show");
+        uploadBtn.disabled = false;
+        uploadBtn.textContent = "Upload";
+      });
+    });
+  }
+
+  // ---------- step 4: reward ----------
+
+  function renderRewardResult(res) {
+    var html;
+    // The link is the authoritative signal: sessionState's alreadyClaimed flag
+    // stays true forever once a phone has claimed (even for the original
+    // claimer), so a present link always wins and renders the granted screen.
+    if (!res.link && res.exhausted) {
+      html =
+        '<div class="reward-box">' +
+        '<h1>Rewards fully claimed.</h1>' +
+        '<p>All 50 rewards have been claimed. Thank you for your feedback!</p>' +
+        "</div>";
+    } else if (!res.link && res.alreadyClaimed) {
+      html =
+        '<div class="reward-box">' +
+        '<h1>You\'re all set.</h1>' +
+        '<p>This phone number has already claimed its RM5. Thank you!</p>' +
+        "</div>";
+    } else {
+      var link = res.link || "";
+      html =
+        '<div class="reward-box granted">' +
+        '<div class="check-badge">✓</div>' +
+        '<h1>Your RM5 is ready.</h1>' +
+        '<div class="link-box">' +
+        '<input type="text" id="rewardLink" value="' + escapeHtml(link) + '" readonly>' +
+        '<button class="copy-btn" id="copyBtn">Copy link</button>' +
+        "</div>" +
+        '<p>Open TNG eWallet, tap the link, RM5 is yours. One use only.</p>' +
+        "</div>";
+    }
+    mount(html, "reward");
+
+    var copyBtn = document.getElementById("copyBtn");
+    if (copyBtn) {
+      copyBtn.addEventListener("click", function () {
+        var input = document.getElementById("rewardLink");
+        input.select();
+        input.setSelectionRange(0, 99999);
+        var done = function () {
+          copyBtn.textContent = "Copied";
+          copyBtn.classList.add("copied");
+          setTimeout(function () {
+            copyBtn.textContent = "Copy link";
+            copyBtn.classList.remove("copied");
+          }, 1800);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(input.value).then(done).catch(function () {
+            document.execCommand("copy");
+            done();
+          });
+        } else {
+          document.execCommand("copy");
+          done();
+        }
+      });
+    }
+  }
+
+  function showReward(opts) {
+    if (opts.mode === "known") {
+      renderRewardResult({ link: opts.link, alreadyClaimed: opts.alreadyClaimed, exhausted: opts.exhausted });
+      return;
+    }
+    mount("<p>Loading your reward...</p>", "reward");
+    apiPost({ action: "claimReward", token: state.token }).then(function (res) {
+      if (!res || !res.ok) {
+        mount('<div class="form-error show">Something went wrong loading your reward. Please reload this page.</div>', "reward");
+        return;
+      }
+      renderRewardResult(res);
+    }).catch(function () {
+      mount('<div class="form-error show">Network error. Please reload this page to try again.</div>', "reward");
+    });
+  }
+
+  // ---------- boot / resume ----------
+
+  function init() {
+    if (OFFLINE) {
+      showWelcome();
+      return;
+    }
+
+    var token = localStorage.getItem(STORAGE_KEY);
+    if (!token) {
+      showWelcome();
+      return;
+    }
+
+    apiGet("sessionState", { token: token }).then(function (res) {
+      if (!res || !res.ok) {
+        localStorage.removeItem(STORAGE_KEY);
+        showWelcome();
+        return;
+      }
+      state.token = token;
+      if (res.step === "form_done") {
+        showReview();
+      } else if (res.step === "screenshot_done") {
+        showReward({ mode: "claim" });
+      } else if (res.step === "rewarded") {
+        showReward({ mode: "known", link: res.link, alreadyClaimed: res.alreadyClaimed, exhausted: res.exhausted });
+      } else {
+        showWelcome();
+      }
+    }).catch(function () {
+      showWelcome();
+    });
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

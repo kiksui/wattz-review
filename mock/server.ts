@@ -216,6 +216,17 @@ const server = Bun.serve({
       });
     }
 
+    // Static assets (fonts, logo) so the page renders as it will on GitHub Pages.
+    if (url.pathname.startsWith("/assets/")) {
+      const siteRoot = new URL("../", import.meta.url).pathname;
+      const filePath = siteRoot + url.pathname.slice(1).replace(/\.\./g, "");
+      const file = Bun.file(filePath);
+      if (await file.exists()) {
+        return new Response(file);
+      }
+      return new Response("not found", { status: 404 });
+    }
+
     if (url.pathname === "/api") {
       // Test hook: reset in-memory state regardless of method.
       if (url.searchParams.get("reset") === "1") {
