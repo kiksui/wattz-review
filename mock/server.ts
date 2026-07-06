@@ -1,4 +1,4 @@
-// Wattz Review & Reward Funnel — local mock backend.
+// Wattz Review & Reward Funnel: local mock backend.
 //
 // Implements the frozen API contract identically to the eventual Google Apps
 // Script (Code.gs) backend, so the frontend (Task 2) can be built and tested
@@ -8,7 +8,10 @@
 // Test hook: GET /api?reset=1 clears in-memory state and reseeds the link pool.
 
 const PORT = 8787;
-const SEED_LINKS = ["DUMMY-TNG-1", "DUMMY-TNG-2", "DUMMY-TNG-3"];
+// Override the seed pool for manual trials: MOCK_LINKS="link1,link2" bun run mock/server.ts
+const SEED_LINKS = (process.env.MOCK_LINKS
+  ? process.env.MOCK_LINKS.split(",").map((s) => s.trim()).filter(Boolean)
+  : ["DUMMY-TNG-1", "DUMMY-TNG-2", "DUMMY-TNG-3"]);
 
 type LinkRecord = {
   tng_link: string;
