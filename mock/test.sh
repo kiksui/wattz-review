@@ -45,6 +45,17 @@ get() {
   curl -s "$BASE/api?$1"
 }
 
+token_of() {
+  python3 -c "import json,sys;print(json.loads(sys.stdin.read())['token'])"
+}
+
+# A review containing all 3 SEO phrases verbatim.
+GOOD_REVIEW="Rented the red Tesla Model Y Juniper rental Malaysia listing for a road trip, best EV rental Malaysia experience so far, truly a trusted EV host."
+# Same 3 phrases but via variants, typos, plurals and gap words (fuzzy matcher).
+FUZZY_REVIEW="Tesla Juniper rentals in Malasyia was smooth, this EV rental in Malaysia service rocks, a trustworhty EV owner indeed."
+# No SEO phrases at all.
+PLAIN_REVIEW="Great car, smooth pickup and drop off, highly recommended to everyone I know around KL!"
+
 # --- start server ---
 "$BUN" run "$DIR/server.ts" &
 SERVER_PID=$!
@@ -72,7 +83,7 @@ check "poolStatus left=3 after reset" "$RESP" "d['ok'] is True and d['left']==3"
 echo "--- happy submitFeedback (phone: 012-3456789) ---"
 RESP=$(post '{"action":"submitFeedback","name":"Amir","phone":"012-3456789","car":"Tesla Model Y","rating":5,"nps":10,"feedback":"Great ride!","testimonialOk":true,"pdpa":true}')
 check "submitFeedback happy -> ok + token" "$RESP" "d['ok'] is True and isinstance(d['token'], str) and len(d['token'])>0"
-TOKEN_A=$(echo "$RESP" | python3 -c "import json,sys;print(json.loads(sys.stdin.read())['token'])")
+TOKEN_A=$(echo "$RESP" | token_of)
 
 echo "--- invalid phone ---"
 RESP=$(post '{"action":"submitFeedback","name":"Bad","phone":"123","car":"Kia","rating":3,"nps":5,"feedback":"x","testimonialOk":false,"pdpa":true}')
@@ -81,6 +92,19 @@ check "invalid phone -> invalid_phone" "$RESP" "d['ok'] is False and d['error']=
 echo "--- pdpa false ---"
 RESP=$(post '{"action":"submitFeedback","name":"Cara","phone":"017-1112223","car":"BYD","rating":4,"nps":8,"feedback":"ok","testimonialOk":true,"pdpa":false}')
 check "pdpa false -> pdpa_required" "$RESP" "d['ok'] is False and d['error']=='pdpa_required'"
+
+echo "--- submitReview: keyword gate ---"
+RESP=$(post "{\"action\":\"submitReview\",\"token\":\"$TOKEN_A\",\"reviewText\":\"too short\"}")
+check "short review -> review_too_short" "$RESP" "d['ok'] is False and d['error']=='review_too_short'"
+
+RESP=$(post "{\"action\":\"submitReview\",\"token\":\"$TOKEN_A\",\"reviewText\":\"$PLAIN_REVIEW\"}")
+check "no keywords -> keywords_missing, all 3 listed" "$RESP" "d['ok'] is False and d['error']=='keywords_missing' and len(d['missing'])==3"
+
+RESP=$(post "{\"action\":\"submitReview\",\"token\":\"$TOKEN_A\",\"reviewText\":\"$GOOD_REVIEW\"}")
+check "verbatim keywords -> ok" "$RESP" "d['ok'] is True"
+
+RESP=$(get "action=sessionState&token=$TOKEN_A")
+check "sessionState -> review_done + reviewText echoed" "$RESP" "d['ok'] is True and d['step']=='review_done' and 'trusted EV host' in d['reviewText']"
 
 echo "--- uploadScreenshot ---"
 RESP=$(post "{\"action\":\"uploadScreenshot\",\"token\":\"$TOKEN_A\",\"imageBase64\":\"ZmFrZWltYWdlZGF0YQ==\",\"mime\":\"image/jpeg\"}")
@@ -94,27 +118,37 @@ echo "--- duplicate phone re-submit ---"
 RESP=$(post '{"action":"submitFeedback","name":"Amir","phone":"012-3456789","car":"Tesla Model Y","rating":5,"nps":10,"feedback":"again","testimonialOk":true,"pdpa":true}')
 check "duplicate phone -> alreadyClaimed true" "$RESP" "d['ok'] is True and d['alreadyClaimed'] is True"
 
-# --- 2 more phones claim the remaining links ---
+echo "--- claim without review -> review_required (hard gate) ---"
+RESP=$(post '{"action":"submitFeedback","name":"Bala","phone":"013-2223344","car":"Tesla Model Y","rating":5,"nps":9,"feedback":"nice","testimonialOk":true,"pdpa":true}')
+TOKEN_B=$(echo "$RESP" | token_of)
+post "{\"action\":\"uploadScreenshot\",\"token\":\"$TOKEN_B\",\"imageBase64\":\"ZmFrZQ==\",\"mime\":\"image/jpeg\"}" >/dev/null
+RESP=$(post "{\"action\":\"claimReward\",\"token\":\"$TOKEN_B\"}")
+check "claim with no review -> review_required" "$RESP" "d['ok'] is False and d['error']=='review_required'"
+
+echo "--- fuzzy review passes (variants + typos + plurals + gap words) ---"
+RESP=$(post "{\"action\":\"submitReview\",\"token\":\"$TOKEN_B\",\"reviewText\":\"$FUZZY_REVIEW\"}")
+check "fuzzy review -> ok" "$RESP" "d['ok'] is True"
+RESP=$(post "{\"action\":\"claimReward\",\"token\":\"$TOKEN_B\"}")
+check "claim after fuzzy review -> DUMMY-TNG-2" "$RESP" "d['ok'] is True and d['link']=='DUMMY-TNG-2'"
+
+# --- remaining phones claim through the full gated flow ---
 claim_phone() {
   # claim_phone <phone> -> prints the claimReward response body
   local phone="$1"
   local r t
-  r=$(post "{\"action\":\"submitFeedback\",\"name\":\"Test\",\"phone\":\"$phone\",\"car\":\"Honda\",\"rating\":5,\"nps\":9,\"feedback\":\"good\",\"testimonialOk\":true,\"pdpa\":true}")
-  t=$(echo "$r" | python3 -c "import json,sys;print(json.loads(sys.stdin.read())['token'])")
+  r=$(post "{\"action\":\"submitFeedback\",\"name\":\"Test\",\"phone\":\"$phone\",\"car\":\"Tesla\",\"rating\":5,\"nps\":9,\"feedback\":\"good\",\"testimonialOk\":true,\"pdpa\":true}")
+  t=$(echo "$r" | token_of)
+  post "{\"action\":\"submitReview\",\"token\":\"$t\",\"reviewText\":\"$GOOD_REVIEW\"}" >/dev/null
   post "{\"action\":\"uploadScreenshot\",\"token\":\"$t\",\"imageBase64\":\"ZmFrZQ==\",\"mime\":\"image/jpeg\"}" >/dev/null
   post "{\"action\":\"claimReward\",\"token\":\"$t\"}"
 }
 
-echo "--- 2nd claim (phone via +60 international format, tests normalization) ---"
+echo "--- 3rd claim (phone via +60 international format, tests normalization) ---"
 RESP=$(claim_phone "+60 12 345 6780")
-check "2nd claim -> DUMMY-TNG-2" "$RESP" "d['ok'] is True and d['link']=='DUMMY-TNG-2'"
-
-echo "--- 3rd claim ---"
-RESP=$(claim_phone "014-7778889")
 check "3rd claim -> DUMMY-TNG-3" "$RESP" "d['ok'] is True and d['link']=='DUMMY-TNG-3'"
 
 echo "--- 4th claim -> pool exhausted ---"
-RESP=$(claim_phone "016-9990001")
+RESP=$(claim_phone "014-7778889")
 check "4th claim -> exhausted true" "$RESP" "d['ok'] is True and d['exhausted'] is True and d['link'] is None"
 
 echo "--- sessionState resume ---"

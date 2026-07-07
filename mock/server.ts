@@ -31,9 +31,11 @@ type ResponseRecord = {
   feedback: string;
   testimonial_ok: boolean;
   pdpa: boolean;
-  step: "form_done" | "screenshot_done" | "rewarded";
+  step: "form_done" | "review_done" | "screenshot_done" | "rewarded";
   screenshot_url: string | null;
   tng_link: string | null;
+  review_text: string | null;
+  keywords_ok: boolean;
 };
 
 type State = {
@@ -66,6 +68,113 @@ function normalizePhone(raw: unknown): string | null {
   if (digits.startsWith("0")) digits = "60" + digits.slice(1);
   if (!/^601\d{8,9}$/.test(digits)) return null;
   return digits;
+}
+
+// --- SEO keyword gate (mirrors index.html + Code.gs; keep all three
+// identical). Matching spec: ../../SEO-KEYWORD-GATE.md §3. ---
+
+const MIN_REVIEW_CHARS = 30;
+
+const KEYWORDS = [
+  {
+    id: "juniper",
+    label: "Tesla Model Y Juniper rental Malaysia",
+    variants: [
+      "tesla model y juniper rental malaysia",
+      "tesla juniper rental malaysia",
+    ],
+  },
+  {
+    id: "ev",
+    label: "EV rental Malaysia",
+    variants: ["ev rental malaysia"],
+  },
+  {
+    id: "host",
+    label: "Trusted EV host",
+    variants: [
+      "trusted ev host",
+      "trustworthy ev owner",
+      "trusted ev owner",
+      "trustworthy ev host",
+    ],
+  },
+];
+
+function normalizeText(s: string): string {
+  let t = s.toLowerCase();
+  try {
+    t = t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+  } catch {
+    /* keep unnormalized */
+  }
+  t = t.replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  t = t.replace(/\be v\b/g, "ev");
+  return t;
+}
+
+function levenshtein(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev: number[] = [];
+  let cur: number[] = [];
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    cur[0] = i;
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (cur[j] < rowMin) rowMin = cur[j];
+    }
+    if (rowMin > max) return max + 1;
+    [prev, cur] = [cur, prev];
+  }
+  return prev[b.length];
+}
+
+function tokenMatches(revTok: string, kwTok: string): boolean {
+  if (revTok === kwTok) return true;
+  if (revTok === kwTok + "s" || kwTok === revTok + "s") return true;
+  if (kwTok.length < 5) return false;
+  const maxDist = kwTok.length >= 8 ? 2 : 1;
+  return levenshtein(revTok, kwTok, maxDist) <= maxDist;
+}
+
+// Phrase tokens must appear in order, allowing up to 2 extra tokens between
+// consecutive phrase words.
+function phraseInTokens(revTokens: string[], kwTokens: string[]): boolean {
+  const MAX_GAP = 2;
+  for (let s = 0; s < revTokens.length; s++) {
+    if (!tokenMatches(revTokens[s], kwTokens[0])) continue;
+    let pos = s;
+    let ok = true;
+    for (let k = 1; k < kwTokens.length; k++) {
+      let found = -1;
+      for (let p = pos + 1; p <= pos + 1 + MAX_GAP && p < revTokens.length; p++) {
+        if (tokenMatches(revTokens[p], kwTokens[k])) {
+          found = p;
+          break;
+        }
+      }
+      if (found === -1) {
+        ok = false;
+        break;
+      }
+      pos = found;
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+function detectKeywords(text: string): { all: boolean; missing: string[] } {
+  const revTokens = normalizeText(text).split(" ").filter(Boolean);
+  const missing: string[] = [];
+  for (const kw of KEYWORDS) {
+    const hit = kw.variants.some((v) => phraseInTokens(revTokens, v.split(" ")));
+    if (!hit) missing.push(kw.label);
+  }
+  return { all: missing.length === 0, missing };
 }
 
 function json(obj: unknown, status = 200): Response {
@@ -130,9 +239,33 @@ function handleSubmitFeedback(body: any): Response {
     step: "form_done",
     screenshot_url: null,
     tng_link: null,
+    review_text: null,
+    keywords_ok: false,
   };
 
   return json({ ok: true, token, alreadyClaimed });
+}
+
+function handleSubmitReview(body: any): Response {
+  const { token, reviewText } = body;
+  const rec = isNonEmptyString(token) ? state.responses[token] : undefined;
+  if (!rec) {
+    return json({ ok: false, error: "bad_token" });
+  }
+  if (typeof reviewText !== "string" || reviewText.trim().length < MIN_REVIEW_CHARS) {
+    return json({ ok: false, error: "review_too_short" });
+  }
+
+  const det = detectKeywords(reviewText);
+  if (!det.all) {
+    return json({ ok: false, error: "keywords_missing", missing: det.missing });
+  }
+
+  rec.review_text = reviewText.trim();
+  rec.keywords_ok = true;
+  if (rec.step === "form_done") rec.step = "review_done";
+
+  return json({ ok: true });
 }
 
 function handleUploadScreenshot(body: any): Response {
@@ -168,6 +301,11 @@ function handleClaimReward(body: any): Response {
     return json({ ok: true, alreadyClaimed: true, link: null });
   }
 
+  // SEO keyword gate: no keyword-passing review on record, no reward.
+  if (!rec.keywords_ok) {
+    return json({ ok: false, error: "review_required" });
+  }
+
   const available = state.links.find((l) => l.status === "unused");
   if (!available) {
     return json({ ok: true, exhausted: true, link: null });
@@ -199,6 +337,7 @@ function handleSessionState(url: URL): Response {
     alreadyClaimed,
     exhausted: poolExhausted(),
     link: rec.tng_link ?? null,
+    reviewText: rec.review_text ?? null,
   });
 }
 
@@ -259,6 +398,8 @@ const server = Bun.serve({
         switch (body?.action) {
           case "submitFeedback":
             return handleSubmitFeedback(body);
+          case "submitReview":
+            return handleSubmitReview(body);
           case "uploadScreenshot":
             return handleUploadScreenshot(body);
           case "claimReward":

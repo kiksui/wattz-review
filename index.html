@@ -412,6 +412,93 @@
     margin-right: 8px;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  .kw-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0 0 12px;
+  }
+  .kw-chip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 14px;
+    border: 1.5px solid #DDDDE8;
+    border-radius: var(--radius-btn);
+    background: var(--bg);
+    font-family: var(--font);
+    font-weight: 600;
+    font-size: 15px;
+    color: var(--navy);
+    cursor: pointer;
+    text-align: left;
+  }
+  .kw-state {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--lavender);
+    color: var(--navy);
+    font-size: 14px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .kw-chip.hit {
+    border-color: var(--green);
+    background: #F4FFE8;
+  }
+  .kw-chip.hit .kw-state {
+    background: var(--green);
+    color: #10330a;
+  }
+  .kw-status {
+    font-size: 14px;
+    font-weight: 600;
+    color: #5b5b5b;
+    margin: 0 0 20px;
+  }
+  .kw-status.done { color: #3E7C0F; }
+  .warn-box {
+    background: #FFF7E6;
+    border: 1.5px solid #F0C36D;
+    color: #7A5300;
+    border-radius: var(--radius-btn);
+    padding: 14px;
+    font-size: 14px;
+    line-height: 1.5;
+    margin: 0 0 16px;
+    display: none;
+  }
+  .warn-box.show { display: block; }
+  .warn-box strong { display: block; margin-bottom: 6px; }
+  .warn-box ul { margin: 0 0 8px 18px; padding: 0; }
+  details.example { margin: 0 0 20px; }
+  details.example summary {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--primary);
+    cursor: pointer;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+  .review-text {
+    background: var(--bg-alt);
+    border: 1.5px solid #DDDDE8;
+    border-radius: var(--radius-card);
+    padding: 14px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #3c3c3c;
+    margin: 0 0 16px;
+    white-space: pre-wrap;
+  }
 </style>
 </head>
 <body>
@@ -432,18 +519,137 @@
 
   var REVIEW_URL = "https://share.google/MQHpTs9VtrXllwRfK";
   var STORAGE_KEY = "wattzReview";
+  var DRAFT_KEY = "wattzReviewDraft";
   var MAX_IMAGE_DIM = 1600;
   var JPEG_QUALITY = 0.85;
+  var MIN_REVIEW_CHARS = 30;
 
-  var STEP_INDEX = { welcome: 0, form: 1, review: 2, upload: 3, reward: 4 };
+  var STEP_INDEX = { welcome: 0, form: 1, compose: 2, post: 3, upload: 4, reward: 5 };
+  var STEP_COUNT = 6;
+
+  // The 3 SEO phrases the review must contain before the reward unlocks.
+  // Matching spec (keep all 3 backends identical): ../SEO-KEYWORD-GATE.md §3.
+  var KEYWORDS = [
+    {
+      id: "juniper",
+      label: "Tesla Model Y Juniper rental Malaysia",
+      variants: [
+        "tesla model y juniper rental malaysia",
+        "tesla juniper rental malaysia"
+      ]
+    },
+    {
+      id: "ev",
+      label: "EV rental Malaysia",
+      variants: ["ev rental malaysia"]
+    },
+    {
+      id: "host",
+      label: "Trusted EV host",
+      variants: [
+        "trusted ev host",
+        "trustworthy ev owner",
+        "trusted ev owner",
+        "trustworthy ev host"
+      ]
+    }
+  ];
+
+  var EXAMPLES = [
+    "Booked the red Tesla Model Y Juniper rental Malaysia listing for a weekend trip and it was seamless from booking to handover. The owner is a genuinely trusted EV host, the car came fully charged with everything explained. Easily the best EV rental Malaysia experience I've had. Will rent again for my next road trip!",
+    "First time trying EV rental Malaysia and glad I picked this one. The Tesla Juniper rental Malaysia listing was exactly as described, a red Model Y in perfect condition. Pickup in KL was smooth, replies were fast, truly a trustworthy EV owner. Highly recommended for a road trip or a test drive before buying.",
+    "Smooth experience renting the red Model Y. If you need a Tesla Model Y Juniper rental Malaysia option for a road trip or to test drive before buying, this is it. Fully charged at pickup, seamless return, and a trusted EV host who answers fast. Best EV rental Malaysia service so far."
+  ];
 
   var app = document.getElementById("app");
   var dotsEl = document.getElementById("dots");
 
   var state = {
     token: null,
-    imageBase64: null
+    imageBase64: null,
+    reviewText: null
   };
+
+  // ---------- keyword matching engine ----------
+
+  function stripDiacritics(s) {
+    try {
+      return s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+    } catch (e) {
+      return s;
+    }
+  }
+
+  function normalizeText(s) {
+    var t = stripDiacritics(String(s).toLowerCase());
+    t = t.replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+    t = t.replace(/\be v\b/g, "ev");
+    return t;
+  }
+
+  // Levenshtein distance, early-exit above max.
+  function levenshtein(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    var prev = [], cur = [], i, j, tmp;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur[0] = i;
+      var rowMin = i;
+      for (j = 1; j <= b.length; j++) {
+        var cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+        if (cur[j] < rowMin) rowMin = cur[j];
+      }
+      if (rowMin > max) return max + 1;
+      tmp = prev; prev = cur; cur = tmp;
+    }
+    return prev[b.length];
+  }
+
+  function tokenMatches(revTok, kwTok) {
+    if (revTok === kwTok) return true;
+    if (revTok === kwTok + "s" || kwTok === revTok + "s") return true;
+    if (kwTok.length < 5) return false;
+    var maxDist = kwTok.length >= 8 ? 2 : 1;
+    return levenshtein(revTok, kwTok, maxDist) <= maxDist;
+  }
+
+  // Phrase tokens must appear in order, allowing up to 2 extra tokens
+  // between consecutive phrase words.
+  function phraseInTokens(revTokens, kwTokens) {
+    var MAX_GAP = 2;
+    for (var s = 0; s < revTokens.length; s++) {
+      if (!tokenMatches(revTokens[s], kwTokens[0])) continue;
+      var pos = s;
+      var ok = true;
+      for (var k = 1; k < kwTokens.length; k++) {
+        var found = -1;
+        for (var p = pos + 1; p <= pos + 1 + MAX_GAP && p < revTokens.length; p++) {
+          if (tokenMatches(revTokens[p], kwTokens[k])) { found = p; break; }
+        }
+        if (found === -1) { ok = false; break; }
+        pos = found;
+      }
+      if (ok) return true;
+    }
+    return false;
+  }
+
+  function detectKeywords(text) {
+    var revTokens = normalizeText(text).split(" ").filter(Boolean);
+    var hits = {};
+    var missing = [];
+    for (var i = 0; i < KEYWORDS.length; i++) {
+      var kw = KEYWORDS[i];
+      var hit = false;
+      for (var v = 0; v < kw.variants.length && !hit; v++) {
+        hit = phraseInTokens(revTokens, kw.variants[v].split(" "));
+      }
+      hits[kw.id] = hit;
+      if (!hit) missing.push(kw.label);
+    }
+    return { hits: hits, missing: missing, all: missing.length === 0 };
+  }
 
   // ---------- helpers ----------
 
@@ -458,7 +664,7 @@
   function setDots(stepKey) {
     var idx = STEP_INDEX[stepKey] || 0;
     var html = "";
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < STEP_COUNT; i++) {
       var cls = "dot";
       if (i < idx) cls += " done";
       if (i === idx) cls += " active";
@@ -507,8 +713,8 @@
       "<h1>Share your Wattz experience, get RM5 in your TNG eWallet.</h1>" +
       '<ul class="steps-list">' +
       '<li><span class="step-num">1</span><span>Tell us about your ride (90 seconds).</span></li>' +
-      '<li><span class="step-num">2</span><span>Leave a Google review and upload a screenshot.</span></li>' +
-      '<li><span class="step-num">3</span><span>Get RM5 sent to your TNG eWallet.</span></li>' +
+      '<li><span class="step-num">2</span><span>Write your review with our 3 power phrases and post it on Google.</span></li>' +
+      '<li><span class="step-num">3</span><span>Upload a screenshot, get RM5 in your TNG eWallet.</span></li>' +
       "</ul>" +
       '<div id="counterSlot"></div>' +
       '<div id="startSlot"></div>';
@@ -698,7 +904,7 @@
         if (res.alreadyClaimed) {
           showReward({ mode: "known", link: null, alreadyClaimed: true, exhausted: false });
         } else {
-          showReview();
+          showCompose();
         }
       }).catch(function () {
         formError.textContent = "Network error. Please check your connection and try again.";
@@ -709,21 +915,209 @@
     });
   }
 
-  // ---------- step 2: review ----------
+  // ---------- step 2: write review (keyword gate) ----------
 
-  function showReview() {
-    var html =
-      "<h1>Leave us a review.</h1>" +
-      '<p>Tap the button below to open Google Reviews in a new tab and share your experience.</p>' +
-      '<a class="btn btn-primary" id="reviewBtn" href="' + REVIEW_URL + '" target="_blank" rel="noopener noreferrer">Leave us a Google review</a>' +
-      '<p style="margin-top:20px">When your review is posted, take a screenshot, then come back here.</p>' +
-      '<button class="btn btn-secondary" id="continueBtn">Continue</button>';
-    mount(html, "review");
-
-    document.getElementById("continueBtn").addEventListener("click", showUpload);
+  function copyText(text, btn, idleLabel) {
+    var done = function () {
+      btn.textContent = "Copied!";
+      btn.classList.add("copied");
+      setTimeout(function () {
+        btn.textContent = idleLabel;
+        btn.classList.remove("copied");
+      }, 1800);
+    };
+    var fallback = function () {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand("copy"); } catch (e) { /* best effort */ }
+      document.body.removeChild(ta);
+      done();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(fallback);
+    } else {
+      fallback();
+    }
   }
 
-  // ---------- step 3: upload ----------
+  function showCompose() {
+    var chips = "";
+    for (var i = 0; i < KEYWORDS.length; i++) {
+      chips +=
+        '<button type="button" class="kw-chip" data-kw="' + i + '">' +
+        '<span class="kw-state">+</span>' +
+        "<span>" + escapeHtml(KEYWORDS[i].label) + "</span>" +
+        "</button>";
+    }
+
+    var html =
+      "<h1>Write your review.</h1>" +
+      "<p>Almost there! Write your honest review below. Heads up: your RM5 TNG credit only unlocks when your review includes all 3 phrases. Tap a phrase to drop it in.</p>" +
+      "<label>The 3 must-have phrases (tap to add)</label>" +
+      '<div class="kw-list" id="kwList">' + chips + "</div>" +
+      '<div class="kw-status" id="kwStatus">0 of 3 phrases in</div>' +
+      '<div class="field">' +
+      '<label for="f-review">Your review</label>' +
+      '<textarea id="f-review" placeholder="e.g. Picked up the red Model Y for a weekend road trip, the whole experience was seamless..."></textarea>' +
+      "</div>" +
+      '<div class="warn-box" id="kwWarn"></div>' +
+      '<details class="example"><summary>Need inspiration? See an example</summary>' +
+      '<div class="review-text" id="exampleText"></div>' +
+      '<p class="hint">Please write it in your own words. Copy-paste reviews look spammy to Google and may get filtered.</p>' +
+      "</details>" +
+      '<button class="btn btn-primary" id="composeBtn">Lock in my review</button>';
+    mount(html, "compose");
+
+    var ta = document.getElementById("f-review");
+    var kwList = document.getElementById("kwList");
+    var kwStatus = document.getElementById("kwStatus");
+    var kwWarn = document.getElementById("kwWarn");
+    var composeBtn = document.getElementById("composeBtn");
+
+    ta.value = state.reviewText || localStorage.getItem(DRAFT_KEY) || "";
+
+    document.getElementById("exampleText").textContent =
+      EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)];
+
+    function refresh() {
+      var det = detectKeywords(ta.value);
+      var chipEls = kwList.querySelectorAll(".kw-chip");
+      for (var i = 0; i < chipEls.length; i++) {
+        var kw = KEYWORDS[parseInt(chipEls[i].getAttribute("data-kw"), 10)];
+        var hit = det.hits[kw.id];
+        chipEls[i].classList.toggle("hit", hit);
+        chipEls[i].querySelector(".kw-state").textContent = hit ? "✓" : "+";
+      }
+      var found = KEYWORDS.length - det.missing.length;
+      if (det.all) {
+        kwStatus.textContent = "All 3 phrases in. Nice one!";
+        kwStatus.classList.add("done");
+        kwWarn.classList.remove("show");
+      } else {
+        kwStatus.textContent = found + " of 3 phrases in";
+        kwStatus.classList.remove("done");
+      }
+      return det;
+    }
+
+    function showWarn(missing) {
+      var items = "";
+      for (var i = 0; i < missing.length; i++) {
+        items += "<li>" + escapeHtml(missing[i]) + "</li>";
+      }
+      kwWarn.innerHTML =
+        "<strong>Hold on, your review is missing " + missing.length +
+        " phrase" + (missing.length > 1 ? "s" : "") + ":</strong>" +
+        "<ul>" + items + "</ul>" +
+        "No phrases, no RM5. That's the deal that keeps this fair for everyone. " +
+        "Tap the missing phrase above to add it, then smooth out the sentence so it reads naturally.";
+      kwWarn.classList.add("show");
+      kwWarn.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    function showWarnText(text) {
+      kwWarn.innerHTML = escapeHtml(text);
+      kwWarn.classList.add("show");
+      kwWarn.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    ta.addEventListener("input", function () {
+      localStorage.setItem(DRAFT_KEY, ta.value);
+      refresh();
+    });
+
+    kwList.addEventListener("click", function (e) {
+      var chip = e.target.closest(".kw-chip");
+      if (!chip) return;
+      var label = KEYWORDS[parseInt(chip.getAttribute("data-kw"), 10)].label;
+      var v = ta.value;
+      var start = typeof ta.selectionStart === "number" ? ta.selectionStart : v.length;
+      var end = typeof ta.selectionEnd === "number" ? ta.selectionEnd : start;
+      var before = v.slice(0, start);
+      var after = v.slice(end);
+      var pad = before && !/\s$/.test(before) ? " " : "";
+      ta.value = before + pad + label + (after && !/^\s/.test(after) ? " " : "") + after;
+      var caret = (before + pad + label).length;
+      ta.focus();
+      ta.setSelectionRange(caret, caret);
+      localStorage.setItem(DRAFT_KEY, ta.value);
+      refresh();
+    });
+
+    composeBtn.addEventListener("click", function () {
+      var text = ta.value.trim();
+      if (text.length < MIN_REVIEW_CHARS) {
+        showWarnText("A bit more detail please. Two or three sentences minimum so your review actually helps other renters.");
+        return;
+      }
+      var det = refresh();
+      if (!det.all) {
+        showWarn(det.missing);
+        return;
+      }
+
+      composeBtn.disabled = true;
+      composeBtn.innerHTML = '<span class="spinner"></span>Locking in...';
+
+      apiPost({
+        action: "submitReview",
+        token: state.token,
+        reviewText: text
+      }).then(function (res) {
+        composeBtn.disabled = false;
+        composeBtn.textContent = "Lock in my review";
+        if (!res || !res.ok) {
+          if (res && res.error === "keywords_missing" && res.missing && res.missing.length) {
+            showWarn(res.missing);
+          } else if (res && res.error === "review_too_short") {
+            showWarnText("A bit more detail please. Two or three sentences minimum so your review actually helps other renters.");
+          } else {
+            showWarnText("Something went wrong saving your review. Please try again.");
+          }
+          return;
+        }
+        state.reviewText = text;
+        localStorage.setItem(DRAFT_KEY, text);
+        showPost();
+      }).catch(function () {
+        composeBtn.disabled = false;
+        composeBtn.textContent = "Lock in my review";
+        showWarnText("Network error. Please check your connection and try again.");
+      });
+    });
+
+    refresh();
+  }
+
+  // ---------- step 3: post on Google ----------
+
+  function showPost() {
+    var review = state.reviewText || localStorage.getItem(DRAFT_KEY) || "";
+    var html =
+      "<h1>Post it on Google.</h1>" +
+      '<ul class="steps-list">' +
+      '<li><span class="step-num">1</span><span>Copy your review.</span></li>' +
+      '<li><span class="step-num">2</span><span>Open Google Reviews, give your star rating and paste your review. Feel free to tweak it, just keep the 3 phrases in.</span></li>' +
+      '<li><span class="step-num">3</span><span>Screenshot the posted review, then come back here.</span></li>' +
+      "</ul>" +
+      "<label>Your review (locked in)</label>" +
+      '<div class="review-text">' + escapeHtml(review) + "</div>" +
+      '<button class="btn btn-primary" id="copyReviewBtn">Copy my review</button>' +
+      '<a class="btn btn-primary" href="' + REVIEW_URL + '" target="_blank" rel="noopener noreferrer">Open Google Reviews</a>' +
+      '<button class="btn btn-secondary" id="postedBtn">I\'ve posted it, continue</button>';
+    mount(html, "post");
+
+    document.getElementById("copyReviewBtn").addEventListener("click", function () {
+      copyText(review, this, "Copy my review");
+    });
+    document.getElementById("postedBtn").addEventListener("click", showUpload);
+  }
+
+  // ---------- step 4: upload ----------
 
   function downscaleImage(file) {
     return new Promise(function (resolve, reject) {
@@ -760,7 +1154,7 @@
   function showUpload() {
     var html =
       "<h1>Upload your screenshot.</h1>" +
-      '<p>Upload the screenshot of your posted review so we can verify it.</p>' +
+      '<p>Upload a screenshot of your posted review so we can verify it. Make sure your written review is visible, not just the stars.</p>' +
       '<div class="upload-zone" id="uploadZone">' +
       '<label class="file-btn" for="f-file">Choose screenshot</label>' +
       '<input type="file" id="f-file" accept="image/*">' +
@@ -816,7 +1210,7 @@
     });
   }
 
-  // ---------- step 4: reward ----------
+  // ---------- step 5: reward ----------
 
   function renderRewardResult(res) {
     var html;
@@ -849,6 +1243,10 @@
         "</div>";
     }
     mount(html, "reward");
+
+    // Journey over: clear the draft so a second customer on a shared device
+    // never starts from someone else's review text.
+    localStorage.removeItem(DRAFT_KEY);
 
     var copyBtn = document.getElementById("copyBtn");
     if (copyBtn) {
@@ -885,6 +1283,18 @@
     mount("<p>Loading your reward...</p>", "reward");
     apiPost({ action: "claimReward", token: state.token }).then(function (res) {
       if (!res || !res.ok) {
+        // API-level backstop: reward refused because no keyword-passing
+        // review is on record for this session.
+        if (res && res.error === "review_required") {
+          mount(
+            "<h1>One last thing.</h1>" +
+            "<p>We couldn't find your locked-in review. Please complete the review step to unlock your RM5.</p>" +
+            '<button class="btn btn-primary" id="backToReviewBtn">Back to my review</button>',
+            "compose"
+          );
+          document.getElementById("backToReviewBtn").addEventListener("click", showCompose);
+          return;
+        }
         mount('<div class="form-error show">Something went wrong loading your reward. Please reload this page.</div>', "reward");
         return;
       }
@@ -916,7 +1326,10 @@
       }
       state.token = token;
       if (res.step === "form_done") {
-        showReview();
+        showCompose();
+      } else if (res.step === "review_done") {
+        state.reviewText = res.reviewText || localStorage.getItem(DRAFT_KEY) || "";
+        showPost();
       } else if (res.step === "screenshot_done") {
         showReward({ mode: "claim" });
       } else if (res.step === "rewarded") {

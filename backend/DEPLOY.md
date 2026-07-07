@@ -33,7 +33,11 @@ Do this once. Total time: about 10 minutes.
   - You should see the Spreadsheet ID/URL and Drive folder ID/URL printed
 - **What setup() just did:**
   - Created a Google Sheet named **"Wattz Review Rewards"** with two tabs:
-    - `Responses`: header row only (13 columns, exact contract order)
+    - `Responses`: header row only (15 columns, exact contract order,
+      including `review_text` + `keywords_ok` for the SEO keyword gate).
+      If the sheet was created by an older 13-column Code.gs, just re-run
+      `setup()` after pasting the new code: it rewrites the header in place
+      (old rows keep working and gate as review_required, which is correct)
     - `Links`: header row + 3 dummy rows (`DUMMY-TNG-1/2/3`, status `unused`)
   - Created a Drive folder named **"Wattz Review Screenshots"**
   - Stored both IDs in Script Properties, so re-running `setup()` later is

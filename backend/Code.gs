@@ -8,7 +8,8 @@
  *
  * Storage: one Google Sheet ("Wattz Review Rewards") with two tabs:
  *   Responses: timestamp, token, name, phone, car, rating, nps, feedback,
- *              testimonial_ok, pdpa, step, screenshot_url, tng_link
+ *              testimonial_ok, pdpa, step, screenshot_url, tng_link,
+ *              review_text, keywords_ok
  *   Links:     tng_link, status ("unused"/"used"), allocated_to_phone, allocated_at
  * plus one Drive folder ("Wattz Review Screenshots") for uploaded proof images.
  * Both IDs are stored in Script Properties (SHEET_ID, FOLDER_ID) by setup().
@@ -59,6 +60,9 @@ function doPost(e) {
     var action = body && body.action;
     if (action === 'submitFeedback') {
       return jsonOutput_(submitFeedback_(body));
+    }
+    if (action === 'submitReview') {
+      return jsonOutput_(submitReview_(body));
     }
     if (action === 'uploadScreenshot') {
       return jsonOutput_(uploadScreenshot_(body));
@@ -128,20 +132,52 @@ function submitFeedback_(body) {
   sheets.responses.appendRow([
     new Date().toISOString(),
     token,
-    name,
+    sanitizeCell_(name),
     normalizedPhone,
-    car,
+    sanitizeCell_(car),
     rating,
     nps,
-    feedback,
+    sanitizeCell_(feedback),
     testimonialOk,
     pdpa,
     'form_done',
     '',
-    ''
+    '',
+    '',
+    false
   ]);
 
   return { ok: true, token: token, alreadyClaimed: alreadyClaimed };
+}
+
+function submitReview_(body) {
+  var token = body.token;
+  var reviewText = body.reviewText;
+
+  var sheets = getSheets_();
+  var row = isNonEmptyString_(token) ? findResponseRow_(sheets.responses, token) : null;
+  if (!row) {
+    return { ok: false, error: 'bad_token' };
+  }
+  if (typeof reviewText !== 'string' || reviewText.trim().length < MIN_REVIEW_CHARS) {
+    return { ok: false, error: 'review_too_short' };
+  }
+
+  var det = detectKeywords_(reviewText);
+  if (!det.all) {
+    return { ok: false, error: 'keywords_missing', missing: det.missing };
+  }
+
+  var fields = {
+    review_text: reviewText.trim(),
+    keywords_ok: true
+  };
+  if (String(row.values[COL.step]) === 'form_done') {
+    fields.step = 'review_done';
+  }
+  writeResponseFields_(sheets.responses, row.rowIndex, fields);
+
+  return { ok: true };
 }
 
 function uploadScreenshot_(body) {
@@ -221,6 +257,13 @@ function claimRewardLocked_(body) {
     return { ok: true, alreadyClaimed: true, link: null };
   }
 
+  // SEO keyword gate: no keyword-passing review on record, no reward.
+  // String() cast: Sheets returns booleans for checkbox-ish cells but this
+  // guards against any text coercion too.
+  if (String(row.values[COL.keywords_ok]).toLowerCase() !== 'true') {
+    return { ok: false, error: 'review_required' };
+  }
+
   var linkRow = findFirstUnusedLink_(sheets.links);
   if (!linkRow) {
     return { ok: true, exhausted: true, link: null };
@@ -250,8 +293,121 @@ function sessionState_(token) {
     step: row.values[COL.step],
     alreadyClaimed: alreadyClaimed,
     exhausted: poolLeft_(sheets.links) === 0,
-    link: row.values[COL.tng_link] || null
+    link: row.values[COL.tng_link] || null,
+    reviewText: row.values[COL.review_text] || null
   };
+}
+
+// ---------------------------------------------------------------------------
+// SEO keyword gate (mirrors index.html + mock/server.ts; keep all three
+// identical). Matching spec: SEO-KEYWORD-GATE.md §3 in the project folder.
+// ---------------------------------------------------------------------------
+
+var MIN_REVIEW_CHARS = 30;
+
+var KEYWORDS = [
+  {
+    id: 'juniper',
+    label: 'Tesla Model Y Juniper rental Malaysia',
+    variants: [
+      'tesla model y juniper rental malaysia',
+      'tesla juniper rental malaysia'
+    ]
+  },
+  {
+    id: 'ev',
+    label: 'EV rental Malaysia',
+    variants: ['ev rental malaysia']
+  },
+  {
+    id: 'host',
+    label: 'Trusted EV host',
+    variants: [
+      'trusted ev host',
+      'trustworthy ev owner',
+      'trusted ev owner',
+      'trustworthy ev host'
+    ]
+  }
+];
+
+function normalizeText_(s) {
+  var t = String(s).toLowerCase();
+  try {
+    t = t.normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+  } catch (e) {
+    // keep unnormalized
+  }
+  t = t.replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ');
+  t = t.replace(/^\s+|\s+$/g, '');
+  t = t.replace(/\be v\b/g, 'ev');
+  return t;
+}
+
+// Levenshtein distance, early-exit above max.
+function levenshtein_(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  var prev = [], cur = [], i, j, tmp;
+  for (j = 0; j <= b.length; j++) prev[j] = j;
+  for (i = 1; i <= a.length; i++) {
+    cur[0] = i;
+    var rowMin = i;
+    for (j = 1; j <= b.length; j++) {
+      var cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (cur[j] < rowMin) rowMin = cur[j];
+    }
+    if (rowMin > max) return max + 1;
+    tmp = prev; prev = cur; cur = tmp;
+  }
+  return prev[b.length];
+}
+
+function tokenMatches_(revTok, kwTok) {
+  if (revTok === kwTok) return true;
+  if (revTok === kwTok + 's' || kwTok === revTok + 's') return true;
+  if (kwTok.length < 5) return false;
+  var maxDist = kwTok.length >= 8 ? 2 : 1;
+  return levenshtein_(revTok, kwTok, maxDist) <= maxDist;
+}
+
+// Phrase tokens must appear in order, allowing up to 2 extra tokens between
+// consecutive phrase words.
+function phraseInTokens_(revTokens, kwTokens) {
+  var MAX_GAP = 2;
+  for (var s = 0; s < revTokens.length; s++) {
+    if (!tokenMatches_(revTokens[s], kwTokens[0])) continue;
+    var pos = s;
+    var ok = true;
+    for (var k = 1; k < kwTokens.length; k++) {
+      var found = -1;
+      for (var p = pos + 1; p <= pos + 1 + MAX_GAP && p < revTokens.length; p++) {
+        if (tokenMatches_(revTokens[p], kwTokens[k])) { found = p; break; }
+      }
+      if (found === -1) { ok = false; break; }
+      pos = found;
+    }
+    if (ok) return true;
+  }
+  return false;
+}
+
+function detectKeywords_(text) {
+  var all = normalizeText_(text).split(' ');
+  var revTokens = [];
+  for (var t = 0; t < all.length; t++) {
+    if (all[t]) revTokens.push(all[t]);
+  }
+  var missing = [];
+  for (var i = 0; i < KEYWORDS.length; i++) {
+    var kw = KEYWORDS[i];
+    var hit = false;
+    for (var v = 0; v < kw.variants.length && !hit; v++) {
+      hit = phraseInTokens_(revTokens, kw.variants[v].split(' '));
+    }
+    if (!hit) missing.push(kw.label);
+  }
+  return { all: missing.length === 0, missing: missing };
 }
 
 // ---------------------------------------------------------------------------
@@ -272,11 +428,21 @@ function isNonEmptyString_(v) {
   return typeof v === 'string' && v.length > 0;
 }
 
+// Sheets parses setValue/appendRow strings like UI input: a leading = becomes
+// a live formula (and +, -, @ are risky in exports). Prefix with ' so
+// customer-supplied text can never execute inside the Sheet.
+function sanitizeCell_(v) {
+  if (typeof v === 'string' && /^[=+\-@]/.test(v)) {
+    return "'" + v;
+  }
+  return v;
+}
+
 // ---------------------------------------------------------------------------
 // Sheet access helpers
 // ---------------------------------------------------------------------------
 
-// Responses column order (0-based), matches the frozen 13-column header.
+// Responses column order (0-based), matches the frozen 15-column header.
 var COL = {
   timestamp: 0,
   token: 1,
@@ -290,12 +456,15 @@ var COL = {
   pdpa: 9,
   step: 10,
   screenshot_url: 11,
-  tng_link: 12
+  tng_link: 12,
+  review_text: 13,
+  keywords_ok: 14
 };
 
 var RESPONSES_HEADER = [
   'timestamp', 'token', 'name', 'phone', 'car', 'rating', 'nps',
-  'feedback', 'testimonial_ok', 'pdpa', 'step', 'screenshot_url', 'tng_link'
+  'feedback', 'testimonial_ok', 'pdpa', 'step', 'screenshot_url', 'tng_link',
+  'review_text', 'keywords_ok'
 ];
 
 var LINKS_HEADER = ['tng_link', 'status', 'allocated_to_phone', 'allocated_at'];
@@ -323,7 +492,8 @@ function getFolder_() {
 }
 
 // Finds a Responses row by token. Returns { rowIndex, values } (rowIndex is
-// the 1-based sheet row; values is the full 13-column row array) or null.
+// the 1-based sheet row; values is the full RESPONSES_HEADER-width row array)
+// or null.
 function findResponseRow_(sheet, token) {
   var lastRow = sheet.getLastRow();
   if (lastRow < 2) return null;
@@ -367,7 +537,7 @@ function writeResponseFields_(sheet, rowIndex, fields) {
   for (var key in fields) {
     if (!fields.hasOwnProperty(key)) continue;
     if (!(key in COL)) throw new Error('Unknown Responses field: ' + key);
-    sheet.getRange(rowIndex, COL[key] + 1).setValue(fields[key]);
+    sheet.getRange(rowIndex, COL[key] + 1).setValue(sanitizeCell_(fields[key]));
   }
 }
 
